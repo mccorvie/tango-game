@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tango Puzzle</title>
+<script>
+  fetch('googletag.html')
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+    .then(html => {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      for (const script of tmp.querySelectorAll('script')) {
+        const s = document.createElement('script');
+        if (script.src) { s.src = script.src; s.async = script.async; }
+        else { s.textContent = script.textContent; }
+        document.head.appendChild(s);
+      }
+    })
+    .catch(() => {});
+</script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #1a1a2e;
+    color: #eee;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  h1 { font-size: 2rem; margin-bottom: 4px; letter-spacing: 2px; }
+
+  .subtitle {
+    color: #aaa;
+    font-size: 0.9rem;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+
+  .toolbar, .puzzle-selector {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .puzzle-selector { gap: 8px 12px; margin-bottom: 12px; }
+  .picker { display: flex; gap: 8px; align-items: center; }
+
+  .toolbar button, .puzzle-selector button, .puzzle-selector select {
+    background: #2d2d5e;
+    color: #eee;
+    border: 1px solid #444;
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .puzzle-selector select { padding: 6px 12px; border-radius: 6px; }
+  .puzzle-selector button { padding: 4px 10px; border-radius: 6px; font-size: 1.2rem; line-height: 1; }
+
+  .toolbar button:hover, .puzzle-selector button:hover { background: #3d3d7e; }
+
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; }
+  .toggle input { width: 18px; height: 18px; accent-color: #7b68ee; cursor: pointer; }
+
+  .timer {
+    font-size: 1.4rem;
+    font-variant-numeric: tabular-nums;
+    background: #2d2d5e;
+    padding: 6px 16px;
+    border-radius: 8px;
+    min-width: 90px;
+    text-align: center;
+  }
+
+  .board {
+    --cell: min(72px, calc((100vw - 40px - 6px - (var(--n) - 1) * 1px) / var(--n)));
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--n), var(--cell));
+    grid-auto-rows: var(--cell);
+    gap: 1px;
+    background: #c9c7c1;
+    border: 3px solid #333;
+    border-radius: 6px;
+    margin-bottom: 20px;
+  }
+
+  .cell {
+    background: #fbfbfa;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .cell svg { width: 52%; height: 52%; pointer-events: none; }
+  .cell:hover { background: #f0eefb; }
+  .cell:focus-visible { outline: 3px solid #7b68ee; outline-offset: -3px; }
+  .cell.given { background: #e4e2dc; cursor: default; }
+  .cell.conflict {
+    background: repeating-linear-gradient(135deg, #ffd6d2 0 7px, #ffc2bc 7px 14px);
+  }
+
+  /* Clues sit on the line between two cells; --x/--y count in cells. */
+  .clue {
+    position: absolute;
+    left: calc(var(--x) * (var(--cell) + 1px));
+    top: calc(var(--y) * (var(--cell) + 1px));
+    transform: translate(-50%, -50%);
+    width: calc(var(--cell) * 0.27);
+    height: calc(var(--cell) * 0.27);
+    background: #fbfbfa;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .clue svg { display: block; width: 100%; height: 100%; }
+  .clue path { stroke: #6e6142; stroke-width: 2.2; stroke-linecap: round; }
+  .clue.conflict { background: #e0382c; }
+  .clue.conflict path { stroke: #fff; }
+
+  .win-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+
+  .win-overlay.show { visibility: visible; opacity: 1; }
+
+  .win-box {
+    background: #2d2d5e;
+    border-radius: 16px;
+    padding: 40px 50px;
+    text-align: center;
+    box-shadow: 0 0 60px rgba(123,104,238,0.4);
+  }
+
+  .win-box h2 { font-size: 2rem; margin-bottom: 8px; color: #9d8ff5; }
+  .win-box .win-time { font-size: 1.3rem; margin-bottom: 20px; color: #ccc; }
+
+  .win-box button {
+    background: #7b68ee;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 30px;
+    font-size: 1.1rem;
+    cursor: pointer;
+  }
+
+  .win-box button:hover { background: #6a5acd; }
+
+  .rules { color: #aaa; font-size: 0.9rem; line-height: 1.6; max-width: 440px; padding-left: 20px; }
+
+  footer { margin-top: 3em; color: #888; font-size: 0.85em; }
+  footer a { color: #888; }
+
+  @media (max-width: 600px) {
+    h1 { font-size: 1.4rem; }
+    .win-box { padding: 30px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>TANGO</h1>
+<p class="subtitle">Fill the grid with suns and moons</p>
+
+<div class="puzzle-selector">
+  <label class="toggle">
+    <input type="checkbox" id="chk-shuffle">
+    Randomize
+  </label>
+  <span class="picker">
+    <button id="btn-prev" title="Previous puzzle" aria-label="Previous puzzle">&lsaquo;</button>
+    <select id="puzzle-select" aria-label="Puzzle"></select>
+    <button id="btn-next" title="Next puzzle" aria-label="Next puzzle">&rsaquo;</button>
+  </span>
+</div>
+
+<div class="toolbar">
+  <span class="timer" id="timer">0:00</span>
+</div>
+
+<div class="board" id="board"></div>
+
+<div class="toolbar">
+  <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="btn-reset">Reset</button>
+  <label class="toggle">
+    <input type="checkbox" id="chk-errors" checked>
+    Show errors
+  </label>
+</div>
+
+<ul class="rules">
+  <li>Each row and column has as many suns as moons.</li>
+  <li>No more than two of the same may be next to each other.</li>
+  <li>Cells joined by <b>=</b> match; cells joined by <b>&times;</b> differ.</li>
+  <li>Click for a sun, again for a moon, again to clear. Right-click goes the other way.</li>
+</ul>
+
+<div class="win-overlay" id="win-overlay">
+  <div class="win-box">
+    <h2>Congratulations!</h2>
+    <p class="win-time" id="win-time"></p>
+    <button id="btn-next-puzzle">Next Puzzle</button>
+  </div>
+</div>
+
+<footer>
+  vibecoded by <a href="https://mccorvie.org">Ryan McCorvie</a>
+  &nbsp;|&nbsp;
+  <a href="https://github.com/mccorvie/tango-game">github</a>
+</footer>
+
+<script src="puzzles.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+const ICONS = {
+  S: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#f7a823" stroke="#c4701a" stroke-width="2"/></svg>',
+  M: '<svg viewBox="0 0 32 32"><path d="M19 3.5A13 13 0 1 0 28.5 19 10.5 10.5 0 0 1 19 3.5z" fill="#4a80e0" stroke="#234f9e" stroke-width="2" stroke-linejoin="round"/></svg>',
+  '=': '<svg viewBox="0 0 20 20"><path d="M5.5 7.5h9M5.5 12.5h9"/></svg>',
+  x: '<svg viewBox="0 0 20 20"><path d="M6 6l8 8M14 6l-8 8"/></svg>',
+};
+
+// ============================================================
+// PUZZLES
+// ============================================================
+// Puzzle #1 = 2024-10-08
+function puzzleName(p) {
+  if (p.number == null) return p.name || 'Unnamed Puzzle';
+  const d = new Date(Date.UTC(2024, 9, 8 + p.number - 1));
+  return `#${p.number} (${d.toISOString().slice(0, 10)})`;
+}
+
+// Turn a PUZZLES entry into { n, cells: [n * n of 'S'|'M'|''], clues: [{a, b, kind}] },
+// where a and b are cell indices (row * n + column).
+function parsePuzzle(p) {
+  const n = p.givens.length;
+  const cells = p.givens.join('').split('').map(ch => ch === '.' ? '' : ch);
+  const clues = [];
+  p.right.forEach((row, r) => [...row].forEach((kind, c) => {
+    if (kind !== '.') clues.push({ a: r * n + c, b: r * n + c + 1, kind });
+  }));
+  p.down.forEach((row, r) => [...row].forEach((kind, c) => {
+    if (kind !== '.') clues.push({ a: r * n + c, b: (r + 1) * n + c, kind });
+  }));
+  return { n, cells, clues };
+}
+
+// Apply a random symmetry of the square and maybe swap suns with moons.
+function randomize({ n, cells, clues }) {
+  const flip = Math.random() < 0.5, swap = Math.random() < 0.5;
+  const turns = Math.floor(Math.random() * 4);
+  const move = i => {
+    let r = Math.floor(i / n), c = i % n;
+    if (flip) c = n - 1 - c;
+    for (let t = 0; t < turns; t++) [r, c] = [c, n - 1 - r];
+    return r * n + c;
+  };
+  const moved = Array(n * n);
+  cells.forEach((v, i) => { moved[move(i)] = swap && v ? (v === 'S' ? 'M' : 'S') : v; });
+  return { n, cells: moved, clues: clues.map(k => ({ a: move(k.a), b: move(k.b), kind: k.kind })) };
+}
+
+// ============================================================
+// GAME STATE
+// ============================================================
+let order = [];      // indices into PUZZLES, in play order
+let position = 0;    // where we are in `order`
+let puzzle = null;   // { n, cells, clues } as displayed
+let values = [];     // current contents of every cell
+let history = [];    // [{ i, from }]
+let won = false;
+let startedAt = null, elapsed = 0, ticker = null;
+
+function setOrder() {
+  order = PUZZLES.map((_, i) => i);
+  if ($('chk-shuffle').checked) {
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+  }
+  $('puzzle-select').replaceChildren(
+    ...order.map((idx, pos) => new Option(puzzleName(PUZZLES[idx]), pos)));
+  loadPuzzle(0);
+}
+
+function loadPuzzle(pos) {
+  position = (pos + order.length) % order.length;
+  $('puzzle-select').value = position;
+  puzzle = parsePuzzle(PUZZLES[order[position]]);
+  if ($('chk-shuffle').checked) puzzle = randomize(puzzle);
+  start();
+}
+
+// Begin (or restart) the displayed puzzle.
+function start() {
+  values = [...puzzle.cells];
+  history = [];
+  won = false;
+  $('win-overlay').classList.remove('show');
+  clearInterval(ticker);
+  startedAt = null;
+  elapsed = 0;
+  showTime();
+  buildBoard();
+  render();
+}
+
+function setCell(i, value) {
+  if (won || puzzle.cells[i]) return;
+  startTimer();
+  history.push({ i, from: values[i] });
+  values[i] = value;
+  render();
+  checkWin();
+}
+
+function undo() {
+  if (won || !history.length) return;
+  const { i, from } = history.pop();
+  values[i] = from;
+  render();
+}
+
+// ============================================================
+// RULES
+// ============================================================
+function findConflicts() {
+  const { n } = puzzle;
+  const cells = new Set(), clues = new Set();
+  for (let k = 0; k < n; k++) {
+    const row = [...Array(n).keys()].map(j => k * n + j);
+    const col = [...Array(n).keys()].map(j => j * n + k);
+    for (const line of [row, col]) {
+      for (let j = 0; j + 2 < n; j++) {
+        const run = line.slice(j, j + 3);
+        if (values[run[0]] && run.every(i => values[i] === values[run[0]])) {
+          run.forEach(i => cells.add(i));
+        }
+      }
+      for (const v of 'SM') {
+        const same = line.filter(i => values[i] === v);
+        if (same.length > n / 2) same.forEach(i => cells.add(i));
+      }
+    }
+  }
+  puzzle.clues.forEach(({ a, b, kind }, k) => {
+    if (values[a] && values[b] && (values[a] === values[b]) !== (kind === '=')) {
+      cells.add(a).add(b);
+      clues.add(k);
+    }
+  });
+  return { cells, clues };
+}
+
+function checkWin() {
+  if (values.includes('') || findConflicts().cells.size) return;
+  won = true;
+  clearInterval(ticker);
+  elapsed = Date.now() - startedAt;
+  showTime();
+  $('win-time').textContent = `Time: ${formatTime(elapsed)}`;
+  const finished = puzzle;
+  setTimeout(() => {
+    if (won && puzzle === finished) $('win-overlay').classList.add('show');
+  }, 400);
+}
+
+// ============================================================
+// BOARD
+// ============================================================
+function buildBoard() {
+  const { n } = puzzle;
+  const board = $('board');
+  board.style.setProperty('--n', n);
+  board.replaceChildren();
+  puzzle.cells.forEach((given, i) => {
+    const cell = document.createElement('button');
+    cell.className = given ? 'cell given' : 'cell';
+    cell.addEventListener('click', () => setCell(i, { '': 'S', S: 'M', M: '' }[values[i]]));
+    cell.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      setCell(i, { '': 'M', M: 'S', S: '' }[values[i]]);
+    });
+    board.appendChild(cell);
+  });
+  for (const { a, b, kind } of puzzle.clues) {
+    const clue = document.createElement('span');
+    clue.className = 'clue';
+    clue.style.setProperty('--x', (a % n + b % n + 1) / 2);
+    clue.style.setProperty('--y', (Math.floor(a / n) + Math.floor(b / n) + 1) / 2);
+    clue.innerHTML = ICONS[kind];
+    board.appendChild(clue);
+  }
+}
+
+function render() {
+  const conflicts = $('chk-errors').checked ? findConflicts() : { cells: new Set(), clues: new Set() };
+  document.querySelectorAll('.cell').forEach((cell, i) => {
+    const v = values[i];
+    if (cell.dataset.value !== v) {
+      cell.dataset.value = v;
+      cell.innerHTML = v ? ICONS[v] : '';
+    }
+    cell.classList.toggle('conflict', conflicts.cells.has(i));
+    cell.setAttribute('aria-label',
+      `Row ${Math.floor(i / puzzle.n) + 1}, column ${i % puzzle.n + 1}: ${{ S: 'sun', M: 'moon', '': 'empty' }[v]}`
+      + (puzzle.cells[i] ? ', given' : ''));
+  });
+  document.querySelectorAll('.clue').forEach((clue, k) =>
+    clue.classList.toggle('conflict', conflicts.clues.has(k)));
+}
+
+// ============================================================
+// TIMER
+// ============================================================
+function startTimer() {
+  if (startedAt !== null) return;
+  startedAt = Date.now();
+  ticker = setInterval(() => { elapsed = Date.now() - startedAt; showTime(); }, 200);
+}
+
+function showTime() { $('timer').textContent = formatTime(elapsed); }
+
+function formatTime(ms) {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// ============================================================
+// START
+// ============================================================
+$('btn-undo').addEventListener('click', undo);
+$('btn-reset').addEventListener('click', start);
+$('btn-next').addEventListener('click', () => loadPuzzle(position + 1));
+$('btn-prev').addEventListener('click', () => loadPuzzle(position - 1));
+$('btn-next-puzzle').addEventListener('click', () => loadPuzzle(position + 1));
+$('puzzle-select').addEventListener('change', e => loadPuzzle(+e.target.value));
+$('chk-shuffle').addEventListener('change', setOrder);
+$('chk-errors').addEventListener('change', render);
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
+});
+
+setOrder();
+</script>
+</body>
+</html>
