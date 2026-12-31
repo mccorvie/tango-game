@@ -17,7 +17,7 @@ Click a cell for a sun, again for a moon, and once more to clear it. Right-click
 - Every official puzzle since #1 (October 8, 2024)
 - Timer
 - Undo (Ctrl+Z)
-- Show errors — highlights broken rules as you play
+- Show errors — highlights broken rules after a short pause
 - Randomize — shuffles the puzzle order, and rotates, reflects or swaps the symbols of each board
 
 ## Files

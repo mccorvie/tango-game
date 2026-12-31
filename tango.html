@@ -239,6 +239,7 @@
 
 <script src="puzzles.js"></script>
 <script>
+const ERROR_DELAY = 1000; // ms after the last move before new errors light up
 const $ = id => document.getElementById(id);
 
 const ICONS = {
@@ -297,6 +298,8 @@ let puzzle = null;   // { n, cells, clues } as displayed
 let values = [];     // current contents of every cell
 let history = [];    // [{ i, from }]
 let won = false;
+let shown = noConflicts(); // conflicts currently highlighted
+let errorTimer = null;
 let startedAt = null, elapsed = 0, ticker = null;
 
 function setOrder() {
@@ -331,6 +334,7 @@ function start() {
   elapsed = 0;
   showTime();
   buildBoard();
+  shown = noConflicts();
   render();
 }
 
@@ -353,6 +357,8 @@ function undo() {
 // ============================================================
 // RULES
 // ============================================================
+function noConflicts() { return { cells: new Set(), clues: new Set() }; }
+
 function findConflicts() {
   const { n } = puzzle;
   const cells = new Set(), clues = new Set();
@@ -422,21 +428,33 @@ function buildBoard() {
   }
 }
 
+// Fixed errors clear at once, but new ones wait for a pause in play, so that
+// clicking through a sun on the way to a moon doesn't flash an error.
 function render() {
-  const conflicts = $('chk-errors').checked ? findConflicts() : { cells: new Set(), clues: new Set() };
+  clearTimeout(errorTimer);
+  const current = $('chk-errors').checked ? findConflicts() : noConflicts();
+  const keep = (old, now) => new Set([...old].filter(x => now.has(x)));
+  shown = { cells: keep(shown.cells, current.cells), clues: keep(shown.clues, current.clues) };
+  draw();
+  if (current.cells.size > shown.cells.size || current.clues.size > shown.clues.size) {
+    errorTimer = setTimeout(() => { shown = current; draw(); }, ERROR_DELAY);
+  }
+}
+
+function draw() {
   document.querySelectorAll('.cell').forEach((cell, i) => {
     const v = values[i];
     if (cell.dataset.value !== v) {
       cell.dataset.value = v;
       cell.innerHTML = v ? ICONS[v] : '';
     }
-    cell.classList.toggle('conflict', conflicts.cells.has(i));
+    cell.classList.toggle('conflict', shown.cells.has(i));
     cell.setAttribute('aria-label',
       `Row ${Math.floor(i / puzzle.n) + 1}, column ${i % puzzle.n + 1}: ${{ S: 'sun', M: 'moon', '': 'empty' }[v]}`
       + (puzzle.cells[i] ? ', given' : ''));
   });
   document.querySelectorAll('.clue').forEach((clue, k) =>
-    clue.classList.toggle('conflict', conflicts.clues.has(k)));
+    clue.classList.toggle('conflict', shown.clues.has(k)));
 }
 
 // ============================================================
