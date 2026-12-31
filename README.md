@@ -25,13 +25,13 @@ Click a cell for a sun, again for a moon, and once more to clear it. Right-click
 | File | Description |
 |------|-------------|
 | `tango.html` | The game (open in a browser) |
-| `puzzles.js` | Puzzle definitions; the format is described at the top |
-| `update-puzzles.py` | Adds any missing official puzzles to `puzzles.js` from the web |
+| `puzzles-tango.js` | Puzzle definitions; the format is described at the top |
+| `update-tango.py` | Adds any missing official puzzles to `puzzles-tango.js` from the web |
 
 ## Updating Puzzles
 
 ```bash
-./update-puzzles.py            # --dry-run to preview
+./update-tango.py            # --dry-run to preview
 ```
 
 This adds every missing puzzle up to today's. It cross-checks two answer sites, only accepts boards with exactly one solution, and never changes existing entries. It needs Python 3.9+ and nothing else.
@@ -39,7 +39,7 @@ This adds every missing puzzle up to today's. It cross-checks two answer sites, 
 To keep a web server current, run it from cron (times here assume a UTC clock):
 
 ```cron
-20 12,20 * * * /path/to/tango-game/update-puzzles.py >> $HOME/tango-update.log 2>&1
+20 12,20 * * * /path/to/tango-game/update-tango.py >> $HOME/tango-update.log 2>&1
 ```
 
 ## Running Locally

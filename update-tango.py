@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Fill in every missing official Tango puzzle in puzzles.js, up to today's.
+Fill in every missing official Tango puzzle in puzzles-tango.js, up to today's.
 
-    ./update-puzzles.py             # add whatever is missing
-    ./update-puzzles.py --dry-run   # report only, write nothing
-    ./update-puzzles.py --check 700 814   # compare existing entries to the web
+    ./update-tango.py             # add whatever is missing
+    ./update-tango.py --dry-run   # report only, write nothing
+    ./update-tango.py --check 700 814   # compare existing entries to the web
 
 Boards come from two independent answer sites. A board is only used if it has
 exactly one solution and that solution is the one the site published. If the
@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-PUZZLES_JS = Path(__file__).resolve().parent / "puzzles.js"
+PUZZLES_JS = Path(__file__).resolve().parent / "puzzles-tango.js"
 FIRST_DATE = date(2024, 10, 8)  # puzzle #1; same anchor as tango.html
 USER_AGENT = "tango-puzzle-updater"
 DELAY = 0.3  # seconds between requests, to be polite
@@ -235,7 +235,7 @@ def look_up(number):
     return json.loads(puzzle), label + ", ".join(names) + extra
 
 
-# ── puzzles.js ───────────────────────────────────────────────────────────────
+# ── puzzles-tango.js ───────────────────────────────────────────────────────────────
 
 ENTRY = re.compile(
     r"^[ \t]*\{\s*number:\s*(\d+),"
@@ -247,13 +247,13 @@ def existing_puzzles(text):
     for m in ENTRY.finditer(text):
         number = int(m[1])
         if number in puzzles:
-            sys.exit(f"puzzles.js lists #{number} twice; fix that first.")
+            sys.exit(f"puzzles-tango.js lists #{number} twice; fix that first.")
         puzzles[number] = dict(zip(("givens", "right", "down"), map(json.loads, m.group(2, 3, 4))))
     # Guard against hand-edited entries this parser cannot see, which would
     # otherwise look missing and be added a second time.
     expected = len(re.findall(r"^(?!\s*//).*?\bnumber:\s*\d", text, re.M))
     if expected != len(puzzles):
-        sys.exit(f"Only understood {len(puzzles)} of {expected} entries in puzzles.js; not touching it.")
+        sys.exit(f"Only understood {len(puzzles)} of {expected} entries in puzzles-tango.js; not touching it.")
     return puzzles
 
 
@@ -288,7 +288,7 @@ def save(path, text):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Add missing puzzles to puzzles.js.")
+    ap = argparse.ArgumentParser(description="Add missing puzzles to puzzles-tango.js.")
     ap.add_argument("--dry-run", action="store_true", help="look up puzzles but write nothing")
     ap.add_argument("--check", nargs="+", type=int, metavar="N",
                     help="compare these existing puzzles with the web; writes nothing")
@@ -308,7 +308,7 @@ def main():
 
     missing = [n for n in range(1, latest_number() + 1) if n not in have]
     if not missing:
-        print(f"puzzles.js is up to date (#{max(have)}).")
+        print(f"puzzles-tango.js is up to date (#{max(have)}).")
         return 0
 
     added = 0
